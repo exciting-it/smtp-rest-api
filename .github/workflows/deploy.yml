@@ -80,7 +80,7 @@ jobs:
       # Tiny distroless image keeps this fast; fails the pipeline before a
       # vulnerable base image ever reaches the VPS.
       - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@0.29.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ steps.img.outputs.name }}:latest
           severity: HIGH,CRITICAL
