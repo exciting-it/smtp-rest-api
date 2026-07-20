@@ -2,6 +2,13 @@
 # redeploys. app pulls from GHCR (built by CI, see .github/workflows/deploy.yml);
 # for local development, docker-compose.override.yml is auto-merged and
 # switches app to build from source instead. See README for local usage.
+#
+# No reverse proxy / TLS here on purpose: this is meant to run behind a
+# Cloudflare Tunnel (cloudflared) — join this container to the same Docker
+# network as your tunnel connector in Portainer, then point a Cloudflare
+# Zero Trust Public Hostname route at it over plain HTTP. Cloudflare's edge
+# terminates TLS for visitors, and the tunnel connection itself is already
+# authenticated/encrypted, so no certificate is needed on this side.
 services:
   app:
     image: ghcr.io/exciting-it/smtp-rest-api:latest
@@ -34,22 +41,6 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      SMTP_API_DOMAIN: ${SMTP_API_DOMAIN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./certs:/certs:ro
-    networks: [internal]
-    depends_on:
-      app:
-        condition: service_healthy
 
 networks:
   internal:

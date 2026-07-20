@@ -111,9 +111,9 @@ Store `SMTP_HOST`/`SMTP_USERNAME`/`SMTP_PASSWORD` as Worker secrets.
 ## Local development
 
 ```sh
-cp .env.example .env   # SMTP_API_DOMAIN isn't needed locally
+cp .env.example .env
 go test ./...
-docker compose up -d --build app   # override auto-merges: builds from source, skips Caddy
+docker compose up -d --build app   # override auto-merges: builds from source
 docker run -d --name mailhog -p 1025:1025 -p 8025:8025 mailhog/mailhog
 
 curl -i -X POST http://localhost:8080/v1/send \
@@ -127,29 +127,36 @@ curl -i -X POST http://localhost:8080/v1/send \
 Check delivery at `http://localhost:8025`. Repeating the exact same curl
 returns `Idempotent-Replay: true` and Mailhog still shows only one message.
 
-## Production deployment (VPS + Portainer, behind Cloudflare)
+## Production deployment (VPS + Portainer, behind a Cloudflare Tunnel)
 
-This assumes the domain is Cloudflare-proxied (orange cloud).
+No reverse proxy and no certificate needed on this side: Cloudflare Tunnel
+(`cloudflared`) already gives an encrypted, authenticated connection from
+Cloudflare's edge to your VPS, and Cloudflare's edge terminates TLS for
+visitors. This container just needs to be reachable, over plain HTTP, from
+whatever Docker network your tunnel connector runs on.
 
-1. **Cloudflare**: SSL/TLS → Origin Server → create an Origin Certificate
-   for your API's hostname. Save the cert/key as `./certs/origin.pem` and
-   `./certs/origin-key.pem` on the VPS (never commit these — `.gitignore`
-   already excludes `certs/*.pem`/`*.key`). Set SSL/TLS mode to **Full
-   (strict)**.
-2. **`.env`**: copy `.env.example`, set `SMTP_API_DOMAIN` to your real
-   hostname, optionally set `API_KEY`.
-3. **Portainer**: create a stack pointed at this repo's `docker-compose.yml`
+1. **`.env`**: copy `.env.example`, optionally set `API_KEY`.
+2. **Portainer**: create a stack pointed at this repo's `docker-compose.yml`
    (the override file is dev-only and shouldn't be used here), then add a
    stack webhook — Portainer generates the URL.
-4. **Cloudflare Access**: create a Service Token for the Access application
-   protecting Portainer (Zero Trust → Access → Service Auth).
-5. **GitHub repo secrets** (Settings → Secrets and variables → Actions):
-   - `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` — from step 4
-   - `PORTAINER_WEBHOOK_URL` — from step 3
-6. **GHCR**: the image is pushed as a **private** package by default. In
-   Portainer, add `ghcr.io` under Registries with a GitHub PAT (`read:packages`
-   scope) so Portainer can pull it. (Flip the package to public instead if
-   you'd rather skip this step — nothing secret is ever baked into the image.)
+3. **Join the tunnel network**: in Portainer, attach the running `app`
+   container to the same Docker network your `cloudflared` connector uses
+   (Containers → `app` → Join network).
+4. **Cloudflare Zero Trust**: Networks → Tunnels → your tunnel → Public
+   Hostname → add a route for your domain pointing at
+   `http://<app-container-name-or-address>:8080` (HTTP, not HTTPS).
+5. **Cloudflare Access**: create a Service Token for the Access application
+   protecting Portainer (Zero Trust → Access → Service Auth) — this is
+   only for the deploy webhook in step 7 below, unrelated to the tunnel
+   route in step 4.
+6. **GitHub repo secrets** (Settings → Secrets and variables → Actions):
+   - `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` — from step 5
+   - `PORTAINER_WEBHOOK_URL` — from step 2
+7. **GHCR visibility**: the image is private by default. After the first
+   successful push, go to the package's settings on GitHub (org Packages
+   tab → `smtp-rest-api` → Package settings → Change visibility) and set it
+   to **public** — then Portainer can pull it with no registry credentials
+   at all.
 
 Push to `main` and `.github/workflows/deploy.yml` runs tests, builds and
 pushes the image to GHCR, scans it with Trivy, then calls the Portainer
