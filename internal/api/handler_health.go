@@ -1,0 +1,11 @@
+package api
+
+import "net/http"
+
+// HealthHandler is an unauthenticated liveness/readiness endpoint for the
+// Docker healthcheck and compose depends_on condition.
+func HealthHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`{"status":"ok"}`))
+}

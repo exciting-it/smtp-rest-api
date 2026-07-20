@@ -1,0 +1,11 @@
+# Auto-merged by `docker compose` for local development: builds from source
+# instead of pulling from GHCR, and publishes the app port directly so it
+# can be curled without Caddy/TLS. Run `docker compose up -d --build app`
+# to start only the app (Caddy has nothing useful to do without a real
+# domain + Origin Cert, so it's left out of local runs).
+services:
+  app:
+    build: .
+    pull_policy: never
+    ports:
+      - "8080:8080"

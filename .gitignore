@@ -1,0 +1,5 @@
+.env
+certs/*.pem
+certs/*.key
+/smtp-rest-api
+*.test

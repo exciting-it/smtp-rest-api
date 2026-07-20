@@ -1,0 +1,55 @@
+# "Production" definition — this is what the Portainer stack webhook
+# redeploys. app pulls from GHCR (built by CI, see .github/workflows/deploy.yml);
+# for local development, docker-compose.override.yml is auto-merged and
+# switches app to build from source instead. See README for local usage.
+services:
+  app:
+    image: ghcr.io/jason-schell/smtp-rest-api:latest
+    pull_policy: always
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8080"
+      MAX_REQUEST_BODY_BYTES: "10485760"
+      MAX_RECIPIENTS: "50"
+      MAX_ATTACHMENTS: "10"
+      IDEMPOTENCY_TTL: "24h"
+      RATE_LIMIT_RPS: "20"
+      RATE_LIMIT_BURST: "40"
+      SMTP_DIAL_TIMEOUT: "10s"
+      SMTP_HANDSHAKE_TIMEOUT: "10s"
+      SMTP_SEND_TIMEOUT: "20s"
+    networks: [internal]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/smtp-rest-api", "-healthcheck"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SMTP_API_DOMAIN: ${SMTP_API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+    networks: [internal]
+    depends_on:
+      app:
+        condition: service_healthy
+
+networks:
+  internal:
