@@ -20,7 +20,7 @@ func newTestHandler(t *testing.T, send smtpSendFunc) (*SendHandler, *idempotency
 	t.Cleanup(store.Close)
 	h := NewSendHandler(Limits{MaxRecipients: 50, MaxAttachments: 10}, smtpclient.Timeouts{
 		Dial: time.Second, Handshake: time.Second, Send: time.Second,
-	}, store)
+	}, store, discardLogger())
 	h.send = send
 	return h, store
 }

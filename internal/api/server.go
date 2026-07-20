@@ -20,6 +20,7 @@ func NewServer(cfg config.Config, store *idempotency.Store, limiter *ratelimit.L
 		Limits{MaxRecipients: cfg.MaxRecipients, MaxAttachments: cfg.MaxAttachments},
 		smtpclient.Timeouts{Dial: cfg.SMTPDialTimeout, Handshake: cfg.SMTPHandshakeTimeout, Send: cfg.SMTPSendTimeout},
 		store,
+		logger,
 	)
 
 	var chain http.Handler = sendHandler

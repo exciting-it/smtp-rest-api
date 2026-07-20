@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 
 	"github.com/exciting-it/smtp-rest-api/internal/idempotency"
@@ -25,10 +26,11 @@ type SendHandler struct {
 	timeouts smtpclient.Timeouts
 	store    *idempotency.Store
 	send     smtpSendFunc
+	logger   *slog.Logger
 }
 
-func NewSendHandler(limits Limits, timeouts smtpclient.Timeouts, store *idempotency.Store) *SendHandler {
-	return &SendHandler{limits: limits, timeouts: timeouts, store: store, send: smtpclient.Send}
+func NewSendHandler(limits Limits, timeouts smtpclient.Timeouts, store *idempotency.Store, logger *slog.Logger) *SendHandler {
+	return &SendHandler{limits: limits, timeouts: timeouts, store: store, send: smtpclient.Send, logger: logger}
 }
 
 func (h *SendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -108,6 +110,8 @@ func (h *SendHandler) doSend(creds smtpclient.Credentials, v *ValidatedSend, req
 		EnvelopeFrom: v.FromEnvelope,
 		EnvelopeTo:   v.EnvelopeRecipients,
 		Message:      msg,
+		RequestID:    requestID,
+		Logger:       h.logger,
 	}, h.timeouts)
 	if sendErr != nil {
 		return smtpErrResponse(sendErr, requestID)

@@ -12,6 +12,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/pem"
+	"log/slog"
 	"math/big"
 	"net"
 	"strconv"
@@ -305,5 +306,76 @@ func TestSend_UntrustedCertificateIsRejected(t *testing.T) {
 	}
 	if err.Kind != KindTLSFailed {
 		t.Errorf("Kind = %v, want KindTLSFailed (proves certificate verification is enforced)", err.Kind)
+	}
+}
+
+func TestSend_LogsTransportPhasesWithoutLeakingCredentials(t *testing.T) {
+	cert, certPEM := generateSelfSignedCert(t)
+	trustTestCert(t, certPEM)
+	addr := startFakeSMTP(t, cert, fakeServerConfig{offerStartTLS: true, expectUser: "s3cret-user", expectPass: "s3cret-pass"})
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+
+	creds := Credentials{Host: "127.0.0.1", Port: portOf(t, addr), Security: SecurityStartTLS, Username: "s3cret-user", Password: "s3cret-pass"}
+	sendErr := Send(context.Background(), SendParams{
+		Creds:        creds,
+		EnvelopeFrom: "sender@example.com",
+		EnvelopeTo:   []string{"rcpt-a@example.com", "rcpt-b@example.com"},
+		Message:      []byte("Subject: hi\r\n\r\nsecret body contents\r\n"),
+		RequestID:    "test-request-id",
+		Logger:       logger,
+	}, testTimeouts())
+	if sendErr != nil {
+		t.Fatalf("Send() error = %v (kind %v)", sendErr, sendErr.Kind)
+	}
+
+	out := buf.String()
+
+	for _, phase := range []string{
+		"smtp: dialing", "smtp: connected", "smtp: starttls established",
+		"smtp: authenticated", "smtp: message accepted",
+	} {
+		if !strings.Contains(out, phase) {
+			t.Errorf("log output missing phase %q\n--- full log ---\n%s", phase, out)
+		}
+	}
+	if !strings.Contains(out, "test-request-id") {
+		t.Errorf("log output missing request_id correlation\n--- full log ---\n%s", out)
+	}
+
+	for _, secret := range []string{"s3cret-user", "s3cret-pass", "rcpt-a@example.com", "rcpt-b@example.com", "secret body contents"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("log output leaked sensitive value %q\n--- full log ---\n%s", secret, out)
+		}
+	}
+}
+
+func TestSend_LogsAuthFailureWithoutLeakingCredentials(t *testing.T) {
+	cert, certPEM := generateSelfSignedCert(t)
+	trustTestCert(t, certPEM)
+	addr := startFakeSMTP(t, cert, fakeServerConfig{offerStartTLS: true, authFail: true, expectUser: "user", expectPass: "pass"})
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+
+	creds := Credentials{Host: "127.0.0.1", Port: portOf(t, addr), Security: SecurityStartTLS, Username: "s3cret-user", Password: "s3cret-pass"}
+	sendErr := Send(context.Background(), SendParams{
+		Creds:        creds,
+		EnvelopeFrom: "sender@example.com",
+		EnvelopeTo:   []string{"rcpt@example.com"},
+		Message:      []byte("Subject: hi\r\n\r\nbody\r\n"),
+		Logger:       logger,
+	}, testTimeouts())
+	if sendErr == nil {
+		t.Fatal("Send() error = nil, want auth failure")
+	}
+
+	out := buf.String()
+	if !strings.Contains(out, "smtp: authentication failed") {
+		t.Errorf("log output missing auth failure phase\n--- full log ---\n%s", out)
+	}
+	if strings.Contains(out, "s3cret-user") || strings.Contains(out, "s3cret-pass") {
+		t.Errorf("log output leaked credentials\n--- full log ---\n%s", out)
 	}
 }
