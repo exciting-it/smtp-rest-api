@@ -1,0 +1,252 @@
+openapi: 3.0.3
+
+# ---------------------------------------------------------------------------
+# Cloudflare API Shield – Schema validation 2.0
+#
+# Upload this file under: Security > API Shield > Schema validation >
+# "Add validation" (or Web Assets > Schema validation in the new dashboard).
+#
+# It describes the only public route of the smtp-rest-api app so that
+# Cloudflare can reject malformed / unexpected requests at the edge, before
+# they reach the origin behind the Cloudflare Tunnel.
+#
+# BEFORE UPLOADING:
+#   1. Replace the `servers.url` host below with the real hostname the app is
+#      served under (the Tunnel Public Hostname route, e.g.
+#      https://smtp-api.exciting-it.com). The host is part of API Shield's
+#      endpoint tuple (host + method + path).
+#   2. Recommended rollout: set the Schema validation action to *Log* first,
+#      watch Security > Events for a few days, confirm no legitimate traffic
+#      (from your Cloudflare Workers) is flagged, then switch to *Block*.
+#   3. Header validation in API Shield may require a specific Cloudflare
+#      plan/tier. If the dashboard rejects the `in: header` parameters below,
+#      remove them and rely on the requestBody schema alone — the origin
+#      still enforces the X-SMTP-* header contract itself (400
+#      VALIDATION_ERROR) regardless of what the edge validates.
+#
+# Notes:
+#   - Only /v1/send is listed. /healthz is a Docker-internal healthcheck,
+#     never routed through the Cloudflare Tunnel's Public Hostname, so it's
+#     left out on purpose — schema validation only acts on endpoints in the
+#     schema, so unrelated paths are untouched.
+#   - Patterns are deliberately looser than the origin's own validation (see
+#     internal/api/request.go and internal/smtpclient/creds.go). The origin
+#     still does strict validation and returns 400 VALIDATION_ERROR; blocking
+#     something here that the origin would have accepted is a false
+#     positive to avoid. In particular, X-SMTP-Host is intentionally
+#     unconstrained beyond "non-empty" — the whole design lets the caller
+#     specify arbitrary SMTP hosts (including internal ones), so a strict
+#     hostname pattern here would defeat that.
+#   - X-Api-Key is listed as optional, not required: it's only enforced by
+#     the origin if the deployer set API_KEY at all (see README). Mark it
+#     required here too if your deployment always sets it.
+#   - "At least one of text/html required" (enforced by the origin) isn't
+#     expressed below to keep this compatible with schema validators that
+#     don't support anyOf/oneOf well; it will still be caught server-side.
+# ---------------------------------------------------------------------------
+
+info:
+  title: smtp-rest-api
+  version: "1.0.0"
+  description: >
+    Stateless SMTP-relay REST API. Clients (Cloudflare Workers) supply SMTP
+    credentials per-request via headers; the origin never stores
+    mail-provider secrets. See README.md.
+
+servers:
+  - url: https://smtp-api.exciting-it.com
+    description: Production (Cloudflare Tunnel Public Hostname)
+
+paths:
+  /v1/send:
+    post:
+      operationId: sendMail
+      summary: Relay one email via SMTP using per-request credentials
+      parameters:
+        - name: X-SMTP-Host
+          in: header
+          required: true
+          description: SMTP server hostname or IP. No allowlist by design.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 253
+        - name: X-SMTP-Port
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9]{1,5}$'
+        - name: X-SMTP-Security
+          in: header
+          required: false
+          description: Defaults to starttls if omitted.
+          schema:
+            type: string
+            pattern: '(?i)^(starttls|tls)$'
+        - name: X-SMTP-Username
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+        - name: X-SMTP-Password
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+        - name: X-Api-Key
+          in: header
+          required: false
+          description: >
+            Only enforced by the origin if API_KEY is configured server-side.
+          schema:
+            type: string
+            minLength: 1
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{1,200}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendRequest'
+      responses:
+        '200':
+          description: Sent (or replayed from an Idempotency-Key match)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing/invalid X-Api-Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Request body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Upstream SMTP server rejected auth/mail, or was unreachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Upstream SMTP operation timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    SendRequest:
+      type: object
+      required: [from, to, subject]
+      properties:
+        from:
+          type: string
+          minLength: 3
+          maxLength: 320
+        to:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+        cc:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+        bcc:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+        replyTo:
+          type: string
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 500
+        text:
+          type: string
+        html:
+          type: string
+        attachments:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [filename, contentBase64]
+            properties:
+              filename:
+                type: string
+                minLength: 1
+              contentType:
+                type: string
+              contentBase64:
+                type: string
+
+    SendResponse:
+      type: object
+      required: [status, messageId, acceptedRecipients]
+      properties:
+        status:
+          type: string
+          enum: [sent]
+        messageId:
+          type: string
+        acceptedRecipients:
+          type: integer
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - UNAUTHORIZED
+                - PAYLOAD_TOO_LARGE
+                - RATE_LIMITED
+                - UPSTREAM_AUTH_FAILED
+                - UPSTREAM_REJECTED
+                - UPSTREAM_TLS_FAILED
+                - UPSTREAM_CONNECT_FAILED
+                - UPSTREAM_TIMEOUT
+                - INTERNAL_ERROR
+            message:
+              type: string
+            requestId:
+              type: string

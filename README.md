@@ -157,6 +157,12 @@ whatever Docker network your tunnel connector runs on.
    tab → `smtp-rest-api` → Package settings → Change visibility) and set it
    to **public** — then Portainer can pull it with no registry credentials
    at all.
+8. **API Shield (optional)**: [api-shield-schema.yaml](api-shield-schema.yaml)
+   describes `POST /v1/send` for Cloudflare's Security → API Shield → Schema
+   validation, so malformed/unexpected requests get rejected at the edge
+   before reaching the origin. Set the `servers.url` to your real hostname
+   before uploading, and start with the *Log* action before switching to
+   *Block* — see the comments in that file.
 
 Push to `main` and `.github/workflows/deploy.yml` runs tests, builds and
 pushes the image to GHCR, scans it with Trivy, then calls the Portainer
