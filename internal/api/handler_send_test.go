@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jason-schell/smtp-rest-api/internal/idempotency"
-	"github.com/jason-schell/smtp-rest-api/internal/smtpclient"
+	"github.com/exciting-it/smtp-rest-api/internal/idempotency"
+	"github.com/exciting-it/smtp-rest-api/internal/smtpclient"
 )
 
 func newTestHandler(t *testing.T, send smtpSendFunc) (*SendHandler, *idempotency.Store) {

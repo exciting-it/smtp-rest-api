@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jason-schell/smtp-rest-api/internal/ratelimit"
+	"github.com/exciting-it/smtp-rest-api/internal/ratelimit"
 )
 
 // withRecover converts a panic in any downstream handler into a 500 instead

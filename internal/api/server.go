@@ -4,10 +4,10 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/jason-schell/smtp-rest-api/internal/config"
-	"github.com/jason-schell/smtp-rest-api/internal/idempotency"
-	"github.com/jason-schell/smtp-rest-api/internal/ratelimit"
-	"github.com/jason-schell/smtp-rest-api/internal/smtpclient"
+	"github.com/exciting-it/smtp-rest-api/internal/config"
+	"github.com/exciting-it/smtp-rest-api/internal/idempotency"
+	"github.com/exciting-it/smtp-rest-api/internal/ratelimit"
+	"github.com/exciting-it/smtp-rest-api/internal/smtpclient"
 )
 
 // NewServer wires routes and middleware into an *http.Server, ready to

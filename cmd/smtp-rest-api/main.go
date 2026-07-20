@@ -14,10 +14,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jason-schell/smtp-rest-api/internal/api"
-	"github.com/jason-schell/smtp-rest-api/internal/config"
-	"github.com/jason-schell/smtp-rest-api/internal/idempotency"
-	"github.com/jason-schell/smtp-rest-api/internal/ratelimit"
+	"github.com/exciting-it/smtp-rest-api/internal/api"
+	"github.com/exciting-it/smtp-rest-api/internal/config"
+	"github.com/exciting-it/smtp-rest-api/internal/idempotency"
+	"github.com/exciting-it/smtp-rest-api/internal/ratelimit"
 )
 
 func main() {

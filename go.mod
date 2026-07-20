@@ -1,4 +1,4 @@
-module github.com/jason-schell/smtp-rest-api
+module github.com/exciting-it/smtp-rest-api
 
 go 1.26.5
 

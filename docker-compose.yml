@@ -4,7 +4,7 @@
 # switches app to build from source instead. See README for local usage.
 services:
   app:
-    image: ghcr.io/jason-schell/smtp-rest-api:latest
+    image: ghcr.io/exciting-it/smtp-rest-api:latest
     pull_policy: always
     restart: unless-stopped
     env_file: .env

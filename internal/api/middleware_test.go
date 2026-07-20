@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jason-schell/smtp-rest-api/internal/ratelimit"
+	"github.com/exciting-it/smtp-rest-api/internal/ratelimit"
 )
 
 func discardLogger() *slog.Logger {

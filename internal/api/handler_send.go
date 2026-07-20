@@ -7,10 +7,10 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/jason-schell/smtp-rest-api/internal/idempotency"
-	"github.com/jason-schell/smtp-rest-api/internal/idgen"
-	"github.com/jason-schell/smtp-rest-api/internal/mailmsg"
-	"github.com/jason-schell/smtp-rest-api/internal/smtpclient"
+	"github.com/exciting-it/smtp-rest-api/internal/idempotency"
+	"github.com/exciting-it/smtp-rest-api/internal/idgen"
+	"github.com/exciting-it/smtp-rest-api/internal/mailmsg"
+	"github.com/exciting-it/smtp-rest-api/internal/smtpclient"
 )
 
 // smtpSendFunc matches smtpclient.Send's signature. Overridden in tests so

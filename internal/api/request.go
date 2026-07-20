@@ -6,7 +6,7 @@ import (
 	"net/mail"
 	"strings"
 
-	"github.com/jason-schell/smtp-rest-api/internal/mailmsg"
+	"github.com/exciting-it/smtp-rest-api/internal/mailmsg"
 )
 
 // SendRequest is the JSON body of POST /v1/send.
