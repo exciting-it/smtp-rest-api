@@ -7,14 +7,16 @@ on:
 
 concurrency:
   group: deploy-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-  packages: write
+  # A redeploy interrupted mid-webhook-call is messier to reason about than
+  # a short queue, so let an in-flight deploy finish rather than cancel it.
+  cancel-in-progress: false
 
 env:
-  IMAGE_NAME: ghcr.io/${{ github.repository }}
+  REGISTRY: ghcr.io
+  # github.repository preserves whatever case the owner/repo were created
+  # with; Docker image names must be all-lowercase, so this is normalized
+  # explicitly below rather than assumed.
+  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
   test:
@@ -31,29 +33,40 @@ jobs:
   build-and-push:
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_tag: ${{ steps.meta.outputs.version }}
+      image_digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Normalize image name (lowercase)
+        id: img
+        run: echo "name=$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
 
       - name: Extract image metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ steps.img.outputs.name }}
           tags: |
             type=raw,value=latest
             type=sha,prefix=sha-,format=short
 
       - name: Build and push
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -69,9 +82,16 @@ jobs:
       - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@0.29.0
         with:
-          image-ref: ${{ env.IMAGE_NAME }}:latest
+          image-ref: ${{ env.REGISTRY }}/${{ steps.img.outputs.name }}:latest
           severity: HIGH,CRITICAL
           exit-code: "1"
+
+      - name: Summary
+        run: |
+          echo "### 📦 Image built" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Tags:** \`${{ steps.meta.outputs.tags }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Digest:** \`${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: build-and-push
@@ -85,12 +105,21 @@ jobs:
       # headers or the Access proxy rejects it before it ever reaches
       # Portainer. See README for the one-time Cloudflare Access + Portainer
       # setup this depends on.
+      #
+      # While that setup isn't done yet, skip gracefully instead of failing
+      # the whole pipeline — the image build/push/scan above already
+      # succeeded and that's the part CI can verify on its own.
       - name: Trigger Portainer redeploy via Cloudflare Access
         env:
           PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_URL }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
+          if [ -z "$PORTAINER_WEBHOOK_URL" ]; then
+            echo "PORTAINER_WEBHOOK_URL ist nicht gesetzt – Redeploy übersprungen." >> "$GITHUB_STEP_SUMMARY"
+            echo "→ Siehe README, Abschnitt 'Production deployment', für das einmalige Setup." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           curl -sf -X POST "$PORTAINER_WEBHOOK_URL" \
             -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
             -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"
